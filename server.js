@@ -65,13 +65,13 @@ app.post("/tracking", async (req, res) => {
         }
 
         // Ordenar eventos por fechaEvento
-        listaEventos.sort((a, b) => new Date(a.fechaEvento) - new Date(b.fechaEvento));
+        //listaEventos.sort((a, b) => new Date(a.fechaEvento) - new Date(b.fechaEvento));
 
         // Generar el mensaje consolidado
         const mensaje = listaEventos
             .map((evento) => {
-                return `Fecha: ${evento.fechaEvento}\n` +
-                       `Descripción: ${evento.descripcion}\n` +
+                return `Descripción: ${evento.descripcion}\n` +
+                        `Fecha: ${evento.fechaEvento}\n` +
                        `Lugar: ${evento.deleNombre}\n`;
             })
             .join("\n-------------------------\n");
