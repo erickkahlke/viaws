@@ -75,8 +75,9 @@ app.post("/tracking", async (req, res) => {
                        `Lugar: ${evento.deleNombre}\n`;
             })
             .join("\n-------------------------\n");
-
-        res.status(200).json({ mensaje });
+        const origen = trackingResponse.data.ok[0].objeto.poblacionRemitente
+        const destino = trackingResponse.data.ok[0].objeto.poblacionDestinatario
+        res.status(200).json({ mensaje, origen, destino });
     } catch (error) {
         console.error("Error en el proceso:", error.message);
         res.status(500).json({ error: "Error interno del servidor" });
