@@ -1,119 +1,86 @@
-/**
- * This is the main Node.js server script for your project
- * Check out the two endpoints this back-end API provides in fastify.get and fastify.post below
- */
+const express = require("express");
+const axios = require("axios");
+require("dotenv").config();
 
-const path = require("path");
+const app = express();
+const PORT = process.env.PORT || 3000;
 
-// Require the fastify framework and instantiate it
-const fastify = require("fastify")({
-  // Set this to true for detailed logging:
-  logger: false,
-});
+// Middleware para manejar JSON
+app.use(express.json());
 
-// ADD FAVORITES ARRAY VARIABLE FROM TODO HERE
+app.post("/tracking", async (req, res) => {
+    const { apiKey, numeroGuia } = req.body;
 
-// Setup our static files
-fastify.register(require("@fastify/static"), {
-  root: path.join(__dirname, "public"),
-  prefix: "/", // optional: default '/'
-});
-
-// Formbody lets us parse incoming forms
-fastify.register(require("@fastify/formbody"));
-
-// View is a templating manager for fastify
-fastify.register(require("@fastify/view"), {
-  engine: {
-    handlebars: require("handlebars"),
-  },
-});
-
-// Load and parse SEO data
-const seo = require("./src/seo.json");
-if (seo.url === "glitch-default") {
-  seo.url = `https://${process.env.PROJECT_DOMAIN}.glitch.me`;
-}
-
-/**
- * Our home page route
- *
- * Returns src/pages/index.hbs with data built into it
- */
-fastify.get("/", function (request, reply) {
-  // params is an object we'll pass to our handlebars template
-  let params = { seo: seo };
-
-  // If someone clicked the option for a random color it'll be passed in the querystring
-  if (request.query.randomize) {
-    // We need to load our color data file, pick one at random, and add it to the params
-    const colors = require("./src/colors.json");
-    const allColors = Object.keys(colors);
-    let currentColor = allColors[(allColors.length * Math.random()) << 0];
-
-    // Add the color properties to the params object
-    params = {
-      color: colors[currentColor],
-      colorError: null,
-      seo: seo,
-    };
-  }
-
-  // The Handlebars code will be able to access the parameter values and build them into the page
-  return reply.view("/src/pages/index.hbs", params);
-});
-
-/**
- * Our POST route to handle and react to form submissions
- *
- * Accepts body data indicating the user choice
- */
-fastify.post("/", function (request, reply) {
-  // Build the params object to pass to the template
-  let params = { seo: seo };
-
-  // If the user submitted a color through the form it'll be passed here in the request body
-  let color = request.body.color;
-
-  // If it's not empty, let's try to find the color
-  if (color) {
-    // ADD CODE FROM TODO HERE TO SAVE SUBMITTED FAVORITES
-
-    // Load our color data file
-    const colors = require("./src/colors.json");
-
-    // Take our form submission, remove whitespace, and convert to lowercase
-    color = color.toLowerCase().replace(/\s/g, "");
-
-    // Now we see if that color is a key in our colors object
-    if (colors[color]) {
-      // Found one!
-      params = {
-        color: colors[color],
-        colorError: null,
-        seo: seo,
-      };
-    } else {
-      // No luck! Return the user value as the error property
-      params = {
-        colorError: request.body.color,
-        seo: seo,
-      };
+    // Validar API Key
+    if (apiKey !== process.env.SERVICE_KEY) {
+        return res.status(401).json({ error: "API Key inválida" });
     }
-  }
 
-  // The Handlebars template will use the parameter values to update the page with the chosen color
-  return reply.view("/src/pages/index.hbs", params);
+    // Validar Número de guía
+    if (!numeroGuia) {
+        return res.status(400).json({ error: "El número de guía es obligatorio" });
+    }
+
+    try {
+        // Autenticarse en la API de Busplus
+        const authResponse = await axios.post(
+            process.env.API_AUTH_URL,
+            {
+                clave_acceso: process.env.CLAVE_ACCESO,
+                usuario: process.env.USUARIO,
+                usuario_clave: process.env.USUARIO_CLAVE,
+            },
+            {
+                headers: {
+                    "Service_Key": process.env.SERVICE_KEY,
+                    "Content-Type": "application/json; charset=utf8",
+                },
+            }
+        );
+
+        const token = authResponse.data.key;
+        if (!token) {
+            return res.status(500).json({ error: "Error al obtener el token de autenticación" });
+        }
+
+        // Realizar la consulta del número de guía
+        const trackingResponse = await axios.get(
+            `${process.env.API_TRACKING_URL}?NumeroEnvio=${numeroGuia}`,
+            {
+                headers: {
+                    "x-api-key": token,
+                },
+            }
+        );
+
+        // Obtener los eventos
+        const listaEventos = trackingResponse.data.ok[0]?.objeto?.listaEventos;
+
+        if (!listaEventos || listaEventos.length === 0) {
+            return res.status(404).json({ error: "No se encontraron eventos para esta guía." });
+        }
+
+        // Ordenar eventos por fechaEvento
+        listaEventos.sort((a, b) => new Date(a.fechaEvento) - new Date(b.fechaEvento));
+
+        // Generar el mensaje consolidado
+        const mensaje = listaEventos
+            .map((evento) => {
+                return `Fecha: ${evento.fechaEvento}\n` +
+                       `Descripción: ${evento.descripcion}\n` +
+                       `Lugar: ${evento.deleNombre}\n`;
+            })
+            .join("\n-------------------------\n");
+
+        // Responder con el mensaje consolidado
+        res.status(200).json({ mensaje });
+    } catch (error) {
+        console.error("Error en el proceso:", error.message);
+        res.status(500).json({ error: "Error interno del servidor" });
+    }
 });
 
-// Run the server and report out to the logs
-fastify.listen(
-  { port: process.env.PORT, host: "0.0.0.0" },
-  function (err, address) {
-    if (err) {
-      console.error(err);
-      process.exit(1);
-    }
-    console.log(`Your app is listening on ${address}`);
-  }
-);
+// Iniciar el servidor
+app.listen(PORT, () => {
+    console.log(`Servidor corriendo en http://localhost:${PORT}`);
+});
