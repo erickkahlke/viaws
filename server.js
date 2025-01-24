@@ -53,8 +53,12 @@ app.post("/tracking", async (req, res) => {
             }
         );
 
-        // Obtener los eventos
-        const listaEventos = trackingResponse.data.ok[0]?.objeto?.listaEventos;
+        const listaEventos =
+            trackingResponse.data &&
+            trackingResponse.data.ok &&
+            trackingResponse.data.ok[0] &&
+            trackingResponse.data.ok[0].objeto &&
+            trackingResponse.data.ok[0].objeto.listaEventos;
 
         if (!listaEventos || listaEventos.length === 0) {
             return res.status(404).json({ error: "No se encontraron eventos para esta guía." });
@@ -72,7 +76,6 @@ app.post("/tracking", async (req, res) => {
             })
             .join("\n-------------------------\n");
 
-        // Responder con el mensaje consolidado
         res.status(200).json({ mensaje });
     } catch (error) {
         console.error("Error en el proceso:", error.message);
