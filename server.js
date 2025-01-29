@@ -112,7 +112,7 @@ app.post("/tracking", async (req, res) => {
             })
             .join("\n-------------------------\n");
 
-        // Responder con los datos consolidados
+        // Responder con los datos consolidados, incluyendo el objeto completo
         res.status(200).json({
             mensaje,
             origen: objeto.poblacionRemitente,
@@ -121,7 +121,8 @@ app.post("/tracking", async (req, res) => {
             portes,
             bultos,
             estado,
-            demorado, // Cambio de "detenida" a "demorado"
+            demorado,
+            objeto // Agregado: Devuelve todo el objeto completo de Busplus
         });
     } catch (error) {
         console.error("Error en el proceso:", error.message);
