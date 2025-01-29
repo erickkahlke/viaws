@@ -53,31 +53,76 @@ app.post("/tracking", async (req, res) => {
             }
         );
 
-        const listaEventos =
-            trackingResponse.data &&
-            trackingResponse.data.ok &&
-            trackingResponse.data.ok[0] &&
-            trackingResponse.data.ok[0].objeto &&
-            trackingResponse.data.ok[0].objeto.listaEventos;
-
-        if (!listaEventos || listaEventos.length === 0) {
-            return res.status(404).json({ error: "No se encontraron eventos para esta guía." });
+        const objeto = trackingResponse.data.ok[0]?.objeto;
+        if (!objeto) {
+            return res.status(404).json({ error: "No se encontraron datos para esta guía." });
         }
 
-        // Ordenar eventos por fechaEvento
-        //listaEventos.sort((a, b) => new Date(a.fechaEvento) - new Date(b.fechaEvento));
+        // Determinar entrega según codigoServicio
+        const codigosDomicilio = ["0001", "1003", "1004", "4000", "4001"];
+        const entrega = codigosDomicilio.includes(objeto.codigoServicio) ? "A Domicilio" : "En Agencia";
+
+        // Obtener parámetros adicionales
+        const portes = objeto.portes;
+        const bultos = objeto.numeroTotalPiezas;
+
+        // Determinar el estado a partir de los eventos
+        const listaEventos = objeto.listaEventos || [];
+
+        let estado = "En tránsito"; // Default si no se cumplen otras condiciones
+        let tieneRCPV = false;
+        let tieneENTR = false;
+        let tieneANCO = false;
+
+        for (const evento of listaEventos) {
+            if (evento.tipoEvento === "RCPV") tieneRCPV = true;
+            if (evento.tipoEvento === "ENTR") tieneENTR = true;
+            if (evento.tipoEvento === "ANCO") tieneANCO = true;
+        }
+
+        if (tieneENTR && !tieneANCO) {
+            estado = "Entregada";
+        } else if (tieneRCPV && !tieneENTR) {
+            estado = "Recibida en destino";
+        }
+
+        // Determinar si está demorado (más de 72 horas sin movimiento y en tránsito)
+        let demorado = false;
+        if (estado === "En tránsito" && listaEventos.length > 0) {
+            const ultimoEvento = listaEventos[0]; // Último evento (más reciente)
+            const [dia, mes, añoHora] = ultimoEvento.fechaEvento.split("/");
+            const [año, hora] = añoHora.split(" ");
+            
+            // Convertimos la fecha correctamente a formato UTC
+            const ultimoEventoFecha = new Date(`${año}-${mes}-${dia}T${hora}:00-03:00`); // Argentina GMT-3
+            const ahora = new Date();
+
+            const diferenciaHoras = (ahora.getTime() - ultimoEventoFecha.getTime()) / (1000 * 60 * 60); // Diferencia en horas
+            if (diferenciaHoras > 72) {
+                demorado = true;
+            }
+        }
 
         // Generar el mensaje consolidado
         const mensaje = listaEventos
             .map((evento) => {
                 return `Descripción: ${evento.descripcion}\n` +
-                        `Fecha: ${evento.fechaEvento}\n` +
+                       `Fecha: ${evento.fechaEvento}\n` +
                        `Lugar: ${evento.deleNombre}\n`;
             })
             .join("\n-------------------------\n");
-        const origen = trackingResponse.data.ok[0].objeto.poblacionRemitente
-        const destino = trackingResponse.data.ok[0].objeto.poblacionDestinatario
-        res.status(200).json({ mensaje, origen, destino });
+
+        // Responder con los datos consolidados
+        res.status(200).json({
+            mensaje,
+            origen: objeto.poblacionRemitente,
+            destino: objeto.poblacionDestinatario,
+            entrega,
+            portes,
+            bultos,
+            estado,
+            demorado, // Cambio de "detenida" a "demorado"
+        });
     } catch (error) {
         console.error("Error en el proceso:", error.message);
         res.status(500).json({ error: "Error interno del servidor" });
