@@ -1,9 +1,19 @@
+require('dotenv').config({ path: __dirname + '/.env' });
+const API_KEY = process.env.SERVICE_KEY;
+console.log('Clave cargada:', API_KEY);
+
 const express = require("express");
+
 const axios = require("axios");
-require("dotenv").config();
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+
+app.use((req, res, next) => {
+    console.log("🔍 Host de la solicitud:", req.headers.host);
+    next();
+});
+
+const PORT = process.env.PORT || 3005;
 
 // Middleware para manejar JSON
 app.use(express.json());
@@ -129,6 +139,124 @@ app.post("/tracking", async (req, res) => {
         res.status(500).json({ error: "Error interno del servidor" });
     }
 });
+
+app.get("/agencia", async (req, res) => {
+    const idAlerce = req.query.idAlerce;
+
+    if (!idAlerce) {
+        return res.status(400).json({ error: "El parámetro idAlerce es obligatorio" });
+    }
+
+    try {
+        // Autenticarse con Busplus
+        const authResponse = await axios.post(
+            process.env.API_AUTH_URL,
+            {
+                clave_acceso: process.env.CLAVE_ACCESO,
+                usuario: process.env.USUARIO,
+                usuario_clave: process.env.USUARIO_CLAVE,
+            },
+            {
+                headers: {
+                    "Content-Type": "application/json; charset=utf8",
+                },
+            }
+        );
+
+        const token = authResponse.data.key;
+        if (!token) {
+            return res.status(500).json({ error: "Error al obtener el token de autenticación" });
+        }
+
+        // Construir URL y loguearla
+        const urlFinal = `${process.env.API_AGENCIAS_URL}${idAlerce}`;
+        console.log("🔗 URL consultada:", urlFinal);
+
+        // Consultar API de agencias con x-api-key
+        const agenciaResponse = await axios.get(urlFinal, {
+            headers: {
+                "x-api-key": token,
+                "Content-Type": "application/json",
+            },
+        });
+
+        // Devolver tal cual la respuesta
+        res.status(200).json(agenciaResponse.data);
+
+    } catch (error) {
+        console.error("❌ Error en el endpoint /agencia:", error.message);
+        if (error.response) {
+            console.error("🔍 Respuesta de Busplus:", error.response.data);
+            console.error("📡 Código de estado:", error.response.status);
+        } else if (error.request) {
+            console.error("📭 Sin respuesta de Busplus:", error.request);
+        } else {
+            console.error("⚙️ Error en la configuración:", error.message);
+        }
+
+        res.status(500).json({ error: "Error al consultar los datos de la agencia" });
+    }
+});
+
+app.get("/gps/:numeroViaje", async (req, res) => {
+	console.log("recibida peticion GPS")
+    const { numeroViaje } = req.params;
+
+    if (!numeroViaje) {
+        return res.status(400).json({ error: "El número de viaje es obligatorio" });
+    }
+
+    try {
+        // Autenticarse con Busplus
+        const authResponse = await axios.post(
+            process.env.API_AUTH_URL,
+            {
+                clave_acceso: process.env.CLAVE_ACCESO,
+                usuario: process.env.USUARIO,
+                usuario_clave: process.env.USUARIO_CLAVE,
+            },
+            {
+                headers: {
+                    "Content-Type": "application/json; charset=utf8",
+                },
+            }
+        );
+
+        const token = authResponse.data.key;
+        if (!token) {
+            return res.status(500).json({ error: "Error al obtener el token de autenticación" });
+        }
+
+        // Construir URL para consultar posicionamiento
+        const urlGPS = `https://ws.busplus.com.ar//viajes/posicionamiento?cam=${numeroViaje}`;
+        console.log("🔗 URL GPS consultada:", urlGPS);
+
+        // Consultar API de posicionamiento GPS
+        const gpsResponse = await axios.get(urlGPS, {
+            headers: {
+                "x-api-key": token,
+                "Content-Type": "application/json",
+            },
+        });
+
+        // Devolver tal cual la respuesta de Busplus
+        res.status(200).json(gpsResponse.data);
+
+    } catch (error) {
+        console.error("❌ Error en el endpoint /gps:", error.message);
+        if (error.response) {
+            console.error("🔍 Respuesta de Busplus:", error.response.data);
+            console.error("📡 Código de estado:", error.response.status);
+        } else if (error.request) {
+            console.error("📭 Sin respuesta de Busplus:", error.request);
+        } else {
+            console.error("⚙️ Error en la configuración:", error.message);
+        }
+
+        res.status(500).json({ error: "Error al consultar la posición GPS del viaje" });
+    }
+});
+
 
 // Iniciar el servidor
 app.listen(PORT, () => {
