@@ -31,3 +31,8 @@ build/
 # Logs
 logs/
 *.log
+
+# System files
+.bash_history
+.config/
+shrinkwrap.yaml
